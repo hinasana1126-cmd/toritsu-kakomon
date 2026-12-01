@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>都立高校入試 過去問ナビ(試作)</title>
+<style>
+  :root { --fg:#222; --muted:#666; --line:#ddd; --accent:#1a6fb5; --ok:#e8f5e9; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif; color:var(--fg); line-height:1.6; background:#fafafa; }
+  header { background:var(--accent); color:#fff; padding:16px 20px; }
+  header h1 { margin:0; font-size:1.3rem; }
+  header p { margin:4px 0 0; font-size:.85rem; opacity:.9; }
+  main { max-width:960px; margin:0 auto; padding:16px; }
+  .note { background:#fff8e1; border:1px solid #ffe08a; border-radius:8px; padding:10px 14px; font-size:.85rem; margin-bottom:16px; }
+  .tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .tabs button { border:1px solid var(--line); background:#fff; padding:8px 14px; border-radius:20px; cursor:pointer; font-size:.95rem; }
+  .tabs button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
+  .card.done { background:var(--ok); }
+  .card h3 { margin:0 0 6px; font-size:1.05rem; }
+  .links a { display:inline-block; margin:2px 10px 2px 0; color:var(--accent); font-size:.95rem; }
+  .links a.sub { color:var(--muted); font-size:.85rem; }
+  .rec { margin-top:6px; font-size:.9rem; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .rec input[type=number] { width:70px; padding:3px 6px; }
+  .rec input[type=text] { flex:1; min-width:140px; padding:3px 6px; }
+  .summary { font-size:.9rem; color:var(--muted); margin-bottom:10px; }
+  footer { max-width:960px; margin:0 auto; padding:8px 16px 32px; font-size:.8rem; color:var(--muted); }
+  .actions { margin-top:6px; display:flex; gap:8px; flex-wrap:wrap; }
+  .actions button, .sheetbar button { border:1px solid var(--accent); background:#fff; color:var(--accent); padding:5px 12px; border-radius:6px; cursor:pointer; font-size:.9rem; }
+  .sheet { margin-top:10px; border:1px dashed var(--line); border-radius:8px; padding:8px 10px; background:#fcfcfc; }
+  .sheet .hint { margin:0 0 6px; font-size:.8rem; color:var(--muted); }
+  .sheet table { border-collapse:collapse; width:100%; }
+  .sheet th { text-align:left; font-size:.8rem; color:var(--muted); font-weight:normal; }
+  .sheet td { padding:2px 4px 2px 0; }
+  .sheet .rn { width:84px; padding:3px 6px; }
+  .sheet .ra { width:100%; padding:3px 6px; }
+  .sheet .mk { white-space:nowrap; }
+  .sheetbar { margin-top:8px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .sheetbar strong { margin-left:auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>都立高校入試 過去問ナビ(試作)</h1>
+  <p>東京都教育委員会が公開している学力検査問題と正答表への入口です</p>
+</header>
+<main>
+  <div class="note">
+    問題・正答表のPDFは、すべて<strong>東京都教育委員会の公式サイト</strong>のものを開きます(このサイトにコピーは置いていません)。
+    年度は都教委の表記(令和◯年度)で、令和8年度は2026年2月に行われた入試です。
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div class="summary" id="summary"></div>
+  <div id="list"></div>
+</main>
+<footer>
+  出典: <a href="https://www.kyoiku.metro.tokyo.lg.jp/admission/high_school/ability_test/problem_and_answer/" target="_blank" rel="noopener">東京都教育委員会「都立高等学校入学者選抜 学力検査問題及び正答表等」</a><br>
+  「やった」や点数のメモは、この端末のブラウザの中にだけ保存されます(家族で共有はされません)。
+</footer>
+
+<script>
+const B = "https://www.kyoiku.metro.tokyo.lg.jp/documents/d/kyoiku/";
+const SUBJECTS = ["国語","数学","英語","社会","理科"];
+
+// 年度 -> 教科 -> {q:問題(複数可), a:正答表, p:採点のポイント, l:リスニング台本}
+// すべて都教委サイトの各年度ページに載っているPDFのファイル名
+const DATA = {
+  "令和2年度": {
+    "国語":{q:["2k_kensa"],a:"2k_seitouhyou",p:"2k_point"},
+    "数学":{q:["2s_kensa"],a:"2s_seitouhyou",p:"2s_point"},
+    "英語":{q:["2e_kensa"],a:"2e_seitouhyou",p:"2e_point",l:"2e_listening"},
+    "社会":{q:["2sha_kensa"],a:"2sha_seitouhyou",p:"2sha_point"},
+    "理科":{q:["2r_kensa"],a:"2r_seitouhyou",p:"2r_point"}},
+  "令和3年度": {
+    "国語":{q:["3k_kensa"],a:"3k_seitouhyou",p:"3k_point"},
+    "数学":{q:["3s_kensa"],a:"3s_seitouhyou",p:"3s_point"},
+    "英語":{q:["3e_kensa"],a:"3e_seitouhyou",p:"3e_point",l:"3e_listening"},
+    "社会":{q:["3sha_kensa"],a:"3sha_seitouhyou",p:"3sha_point"},
+    "理科":{q:["3r_kensa"],a:"3r_seitouhyou",p:"3r_point"}},
+  "令和4年度": {
+    "国語":{q:["01_mondai"],a:"01_seitou",p:"01_point"},
+    "数学":{q:["02_mondai"],a:"02_seitou",p:"02_point"},
+    "英語":{q:["03_mondai"],a:"03_seitou",p:"03_point",l:"03_daihon"},
+    "社会":{q:["04_mondai"],a:"04_seitou",p:"04_point"},
+    "理科":{q:["05_mondai"],a:"05_seitou",p:"05_point"}},
+  "令和5年度": {
+    "国語":{q:["kokugo_mondai"],a:"kokugo_answer",p:"kokugo_point"},
+    "数学":{q:["math_mondai"],a:"math_answer",p:"math_point"},
+    "英語":{q:["eng_mondai"],a:"eng_answer",p:"eng_point",l:"listening"},
+    "社会":{q:["syakai_mondai"],a:"syakai_answer",p:"syakai_point"},
+    "理科":{q:["rika_mondai"],a:"rika_answer",p:"rika_point"}},
+  "令和6年度": {
+    "国語":{q:["r6test_j"],a:"kokugo",p:"kokugo_p"},
+    "数学":{q:["math_mondai_2"],a:"math",p:"math_p"},
+    "英語":{q:["eng_mondai_2"],a:"eng",p:"eng_p",l:"listening_2"},
+    "社会":{q:["syakai_1","syakai_2"],a:"shakai",p:"shakai_p"},
+    "理科":{q:["rika_mondai_2"],a:"rika",p:"rika_p"}},
+  "令和7年度": {
+    "国語":{q:["nyu20251222_ko002"],a:"nyu20250221_ko004",p:"nyu20250221_ko005"},
+    "数学":{q:["yu20250221_su002"],a:"yu20250221_su004",p:"yu20250221_su005"},
+    "英語":{q:["nyu20250221_ei002"],a:"nyu20250221_ei005",p:"nyu20250221_ei006",l:"nyu20250221_ei003"},
+    "社会":{q:["nyu20250221_sh002"],a:"nyu20250221_sh004",p:"nyu20250221_sh005"},
+    "理科":{q:["nyu20250221_ri002"],a:"nyu20250221_ri004",p:"nyu20250221_ri005"}},
+  "令和8年度": {
+    "国語":{q:["nyu20260408_ko02"],a:"nyu20260221_ko104",p:"nyu20260221_ko105"},
+    "数学":{q:["nyu20260221_su102"],a:"nyu20260221_su104",p:"nyu20260221_su105"},
+    "英語":{q:["nyu20260221_ei102"],a:"nyu20260221_ei105",p:"nyu20260221_ei106",l:"nyu20260221_ei103"},
+    "社会":{q:["nyu20260221_sh102"],a:"nyu20260221_sh104",p:"nyu20260221_sh105"},
+    "理科":{q:["20260225_rika_mondai"],a:"20260225_rika_seitou",p:"nyu20260221_ri105"}}
+};
+
+// 公式の解答用紙(マークシート)PDF。数学・理科などは表裏の2枚の年度がある
+const MARK = {
+  "令和2年度":{"国語":["2k_marksheet"],"数学":["2s_marksheet_1","2s_marksheet_2"],"英語":["2e_marksheet"],"社会":["2sha_marksheet"],"理科":["2r_marksheet_1","2r_marksheet_2"]},
+  "令和3年度":{"国語":["3k_marksheet"],"数学":["3s_marksheet_1","3s_marksheet_2"],"英語":["3e_marksheet"],"社会":["3sha_marksheet"],"理科":["3r_marksheet"]},
+  "令和4年度":{"国語":["01_mark"],"数学":["02_mark01","02_mark02"],"英語":["03_mark"],"社会":["04_mark"],"理科":["05_mark"]},
+  "令和5年度":{"国語":["kokugo_mark"],"数学":["math_mark_a","math_mark_b"],"英語":["eng_mark"],"社会":["syakai_mark"],"理科":["rika_mark"]},
+  "令和6年度":{"国語":["kokugo_mark_2"],"数学":["math_mark1","math_mark2"],"英語":["eng_mark_2"],"社会":["shakai_mark"],"理科":["rika_mark_2"]},
+  "令和7年度":{"国語":["nyu20250221_ko003"],"数学":["yu20250221_su003_01","yu20250221_su003_02"],"英語":["nyu20250221_ei004"],"社会":["nyu20250221_sh003"],"理科":["nyu20250221_ri003"]},
+  "令和8年度":{"国語":["nyu20260221_ko103"],"数学":["nyu20260221_su103_1","nyu20260221_su103_2"],"英語":["nyu20260221_ei104"],"社会":["nyu20260221_sh103"],"理科":["nyu20260221_ri103"]}
+};
+
+const KEY = "toritsu-kakomon-v1";
+const store = JSON.parse(localStorage.getItem(KEY) || "{}");
+const save = () => localStorage.setItem(KEY, JSON.stringify(store));
+const esc = s => String(s ?? "").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
+
+let current = "国語";
+const openSheets = new Set(); // 解答用紙を開いているカード
+
+function a(href, text, cls) {
+  return `<a href="${B}${href}" target="_blank" rel="noopener" class="${cls||""}">${text}</a>`;
+}
+
+// 解答欄の初期構成。各年度の正答表(令和2〜8年度、全35枚)で確認した問番号。
+// 表記は「大問-小問」。国語の大問1・2は(1)〜(5)、英語の大問1はA1〜B2。
+const range = (n, f) => Array.from({length:n}, (_,i) => f(i+1));
+const per = (counts, f) => counts.flatMap((n, d) => range(n, i => `${d+1}-${f(d+1, i)}`));
+const defMon = (d, i) => `問${i}`;
+const COUNTS = { // 大問ごとの問の数。年度で違うところだけ個別に持つ
+  "社会": { default:[3,3,3,4,4,3], "令和3年度":[4,3,3,4,3,3] },
+  "理科": { default:[6,4,4,3,4,4], "令和2年度":[5,4,4,4,4,4], "令和4年度":[5,4,4,4,4,4] }
+};
+function labelsFor(y, s) {
+  if (s === "国語") return per([5,5,5,5,5], (d,i) => d <= 2 ? `(${i})` : `問${i}`);
+  if (s === "数学") return per([9,2,3,2,2], defMon);
+  if (s === "英語") return [
+    "1-A1","1-A2","1-A3","1-B1","1-B2",
+    "2-1","2-2","2-3(1)","2-3(2)",
+    ...range(7, i => `3-問${i}`), ...range(4, i => `4-問${i}`)];
+  const c = COUNTS[s]; return per(c[y] || c.default, defMon);
+}
+function defaultRows(k) {
+  const [y, s] = k.split("|");
+  return labelsFor(y, s).map(n => ({n, ans:"", ok:""}));
+}
+
+function sheetHtml(k, rec) {
+  const rows = rec.rows && rec.rows.length ? rec.rows : defaultRows(k);
+  const maru = rows.filter(r => r.ok === "o").length;
+  const body = rows.map((r,i) => `
+    <tr data-i="${i}">
+      <td><input class="rn" value="${esc(r.n)}" aria-label="問題番号"></td>
+      <td><input class="ra" value="${esc(r.ans)}" placeholder="自分の答え" aria-label="自分の答え"></td>
+      <td class="mk">
+        <label><input type="radio" name="${esc(k)}-${i}" value="o" ${r.ok==="o"?"checked":""}>○</label>
+        <label><input type="radio" name="${esc(k)}-${i}" value="x" ${r.ok==="x"?"checked":""}>×</label>
+      </td>
+    </tr>`).join("");
+  return `<div class="sheet" data-k="${esc(k)}">
+    <p class="hint">PDFの問題を見ながら答えを書きます。書き終えたら「正答表」を開いて、○か×を付けてください。</p>
+    <table><thead><tr><th>問</th><th>自分の答え</th><th>採点</th></tr></thead><tbody>${body}</tbody></table>
+    <div class="sheetbar">
+      <button type="button" class="addrow">行を足す</button>
+      <button type="button" class="clearsheet">この解答用紙を消す</button>
+      <strong>○ ${maru} / ${rows.length}問</strong>
+    </div>
+  </div>`;
+}
+
+function render() {
+  document.getElementById("tabs").innerHTML = SUBJECTS.map(s =>
+    `<button class="${s===current?"on":""}" data-s="${s}">${s}</button>`).join("");
+  const years = Object.keys(DATA).reverse();
+  let doneCount = 0;
+  document.getElementById("list").innerHTML = years.map(y => {
+    const d = DATA[y][current];
+    const k = y + "|" + current;
+    const rec = store[k] || {};
+    if (rec.done) doneCount++;
+    const qs = d.q.map((f,i) => a(f, "問題" + (d.q.length>1 ? "①②"[i] : ""))).join("");
+    const ms = MARK[y][current].map((f,i,arr) => a(f, "解答用紙(印刷用)" + (arr.length>1 ? "表裏"[i] : ""), "sub")).join("");
+    const isOpen = openSheets.has(k);
+    return `<div class="card ${rec.done?"done":""}" data-k="${esc(k)}">
+      <h3>${y} ${current}</h3>
+      <div class="links">${qs}${a(d.a,"正答表")}${a(d.p,"採点のポイント","sub")}${d.l?a(d.l,"リスニング台本","sub"):""}${ms}</div>
+      <div class="actions">
+        <button type="button" class="sidebyside">問題を右半分に開く</button>
+        <button type="button" class="togglesheet">${isOpen?"解答用紙を閉じる":"解答用紙に書く"}</button>
+      </div>
+      ${isOpen ? sheetHtml(k, rec) : ""}
+      <div class="rec">
+        <label><input type="checkbox" class="done" ${rec.done?"checked":""}> やった</label>
+        <label>点数 <input type="number" class="score" min="0" max="100" value="${esc(rec.score)}"> 点</label>
+        <input type="text" class="memo" placeholder="メモ(間違えた単元など)" value="${esc(rec.memo)}">
+      </div>
+    </div>`;
+  }).join("");
+  document.getElementById("summary").textContent =
+    `${current}: ${years.length}年度中 ${doneCount}年度 やった`;
+}
+
+function recOf(k) { return store[k] || (store[k] = {}); }
+function readSheet(card) {
+  return [...card.querySelectorAll(".sheet tbody tr")].map(tr => ({
+    n: tr.querySelector(".rn").value,
+    ans: tr.querySelector(".ra").value,
+    ok: (tr.querySelector("input[type=radio]:checked") || {}).value || ""
+  }));
+}
+
+document.getElementById("tabs").addEventListener("click", e => {
+  if (e.target.dataset.s) { current = e.target.dataset.s; render(); }
+});
+
+document.getElementById("list").addEventListener("click", e => {
+  const card = e.target.closest(".card"); if (!card) return;
+  const k = card.dataset.k, [y, s] = k.split("|");
+  if (e.target.classList.contains("togglesheet")) {
+    openSheets.has(k) ? openSheets.delete(k) : openSheets.add(k); render();
+  } else if (e.target.classList.contains("sidebyside")) {
+    // 問題PDFを画面の右半分の別ウィンドウで開く(解答用紙を左に残して見比べる用)
+    const w = Math.floor(screen.availWidth / 2), h = screen.availHeight;
+    window.open(B + DATA[y][s].q[0], "kakomon_pdf",
+      `left=${screen.availLeft + w},top=${screen.availTop},width=${w},height=${h}`);
+  } else if (e.target.classList.contains("addrow")) {
+    const r = recOf(k); r.rows = readSheet(card);    r.rows.push({n:"", ans:"", ok:""}); save(); render();
+  } else if (e.target.classList.contains("clearsheet")) {
+    if (confirm("この解答用紙の書き込みを消しますか?")) { delete recOf(k).rows; save(); render(); }
+  }
+});
+
+document.getElementById("list").addEventListener("change", e => {
+  const card = e.target.closest(".card"); if (!card) return;
+  const r = recOf(card.dataset.k);
+  if (e.target.closest(".sheet")) r.rows = readSheet(card);
+  else {
+    r.done = card.querySelector(".rec .done").checked;
+    r.score = card.querySelector(".rec .score").value;
+    r.memo = card.querySelector(".rec .memo").value;
+  }
+  save(); render();
+});
+render();
+</script>
+</body>
+</html>
